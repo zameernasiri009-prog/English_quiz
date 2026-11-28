@@ -1,440 +1,386 @@
-import base64
-import html
-import json
-import os
-import re
-import zipfile
-from datetime import datetime
 import streamlit as st
-import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="Speaking Practice Recorder",
-    page_icon="🎙️",
+    page_title="English Grammar Practice — Tense & Usage Drill",
+    page_icon="📘",
     layout="centered",
 )
 
-SAVE_DIR = "recordings"
-BUNDLE_PATH = os.path.join(SAVE_DIR, "all_speaking_recordings.zip")
-os.makedirs(SAVE_DIR, exist_ok=True)
-
-SPEAKING_SETS = [
-    (1, ["What's your name?", "Where are you from?", "How do you spell it?"]),
-    (2, ["Are you on holiday?", "Are you late?", "Are you from England?"]),
-    (3, ["Who is she?", "How old is she?", "Is she from Russia?"]),
-    (4, ["Where's he from?", "Is he married?", "Is he from Egypt?"]),
-    (5, ["Who are they?", "Are they Mexican?", "Where are they from?"]),
-    (6, ["What's your email?", "What's your friend's phone number?", "When's the concert?"]),
-    (7, ["What's the woman's name?", "What's Main's phone number?", "What's Iain's email address?"]),
-    (8, ["Who is this?", "Who are those girls over there?", "Is that your brother or sister?"]),
-    (9, ["Whose house is this?", "Whose car is that?", "Whose name is Molly?"]),
-    (10, ["Do you have a big family?", "What do you have in your bag?", "Are those old houses or new houses?"]),
-    (11, ["How much is this book or watch?", "How much are these key rings?", "How much are those tickets?"]),
-    (12, ["Can I have an orange juice?", "Is that a Manchester United shirt?", "What do you say at the end?"]),
-    (13, ["What time do you get up?", "Where do you live?", "What do you do in the evening?"]),
-    (14, ["Where do you work or study?", "Do you speak English?", "Do you go to English classes?"]),
-    (15, ["What do you have for breakfast?", "What don't you have for lunch?", "What don't they have for dinner?"]),
-    (16, ["Do you live near here?", "Do you watch a lot of TV?", "Do you like children?"]),
-    (17, ["What does he do?", "What does she do?", "What do you do or study?"]),
-    (18, ["Where does a doctor work?", "Where does a waiter or waitress work?", "Where does she work?"]),
-    (19, ["What do you always do in the morning?", "What do you usually do after work or study?", "What do you sometimes do in the evening?"]),
-    (20, ["What does he never eat?", "What does she sometimes do in the evening?", "What do you sometimes do?"]),
+QUESTIONS = [
+    {
+        "id": 1,
+        "prompt": "Right now, my family ________ whether to eat out or cook at home, so nobody has ordered yet.",
+        "options": [
+            "A) decides",
+            "B) is deciding",
+            "C) used to decide",
+            "D) will decide",
+        ],
+        "correct": "B) is deciding",
+        "right_feedback": "Spot on. 'Right now' and 'so nobody has ordered yet' show an action happening at the moment of speaking, so the present continuous ('is deciding') is the natural choice.",
+        "wrong_reasons": {
+            "A) decides": "That's wrong because the present simple ('decides') is used for regular habits or general facts, whereas 'right now' and 'nobody has ordered yet' point to an active decision happening at this exact moment.",
+            "C) used to decide": "That's wrong because 'used to decide' describes a past habit that no longer happens, which clashes with 'Right now' and 'has ordered'.",
+            "D) will decide": "That's wrong because 'will decide' refers to a future decision rather than a discussion already underway right now.",
+        },
+    },
+    {
+        "id": 2,
+        "prompt": "When we were kids, we ________ have big rows over the TV remote every single evening.",
+        "options": [
+            "A) are using to",
+            "B) used to",
+            "C) are going to",
+            "D) do",
+        ],
+        "correct": "B) used to",
+        "right_feedback": "Well done. 'Used to + base verb' expresses a repeated habit or routine in the past ('When we were kids') that no longer happens.",
+        "wrong_reasons": {
+            "A) are using to": "That's wrong because 'are using to' is grammatically incorrect—there is no present continuous form of 'used to' for habits.",
+            "C) are going to": "That's wrong because 'are going to' talks about future plans or predictions, whereas 'When we were kids' clearly places the habit in the past.",
+            "D) do": "That's wrong because 'do' is present tense and cannot describe a childhood routine that happened when you were kids.",
+        },
+    },
+    {
+        "id": 3,
+        "prompt": '"Are you ________ your extended family this Sunday?" "Yes, I booked the train tickets yesterday."',
+        "options": [
+            "A) going see",
+            "B) see",
+            "C) seeing",
+            "D) will see",
+        ],
+        "correct": "C) seeing",
+        "right_feedback": "Nice work. Because the train tickets are already booked, this is a fixed future arrangement, which uses the present continuous ('Are you seeing...').",
+        "wrong_reasons": {
+            "A) going see": "That's wrong because 'going' requires 'to' before the base verb ('going to see'), so 'going see' is missing the infinitive marker.",
+            "B) see": "That's wrong because 'Are you see' mixes the auxiliary 'are' with a bare infinitive instead of the '-ing' form needed for the present continuous.",
+            "D) will see": "That's wrong because 'Are you will see' is ungrammatical—you cannot combine 'Are you' with the modal 'will'.",
+        },
+    },
+    {
+        "id": 4,
+        "prompt": "Don't worry about bringing food supplements for the trip—I ________ some at the pharmacy on my way home right now.",
+        "options": [
+            "A) am getting",
+            "B) get",
+            "C) used to get",
+            "D) 'll get",
+        ],
+        "correct": "D) 'll get",
+        "right_feedback": "Correct. The speaker is making a spontaneous offer and decision at the moment of speaking ('Don't worry...'), which takes 'will' ('ll get').",
+        "wrong_reasons": {
+            "A) am getting": "That's wrong because the speaker is reacting immediately to reassure the listener ('Don't worry...'), making it an on-the-spot offer ('ll get) rather than a prior arrangement.",
+            "B) get": "That's wrong because the present simple ('get') expresses routine habits, not a one-time offer made during a conversation.",
+            "C) used to get": "That's wrong because 'used to get' refers to a past habit that stopped, whereas the speaker is offering to pick them up today.",
+        },
+    },
+    {
+        "id": 5,
+        "prompt": "Look at those dark clouds and hear that thunder—it ________ rain before we get back from the park.",
+        "options": [
+            "A) is going to",
+            "B) is raining",
+            "C) rains",
+            "D) used to rain",
+        ],
+        "correct": "A) is going to",
+        "right_feedback": "Exactly right. When you make a prediction based on clear present evidence you can see or hear right now (dark clouds and thunder), 'be going to' is the right structure.",
+        "wrong_reasons": {
+            "B) is raining": "That's wrong because 'it is raining' means rain is already falling right now, whereas 'before we get back' shows it hasn't started yet.",
+            "C) rains": "That's wrong because the present simple ('rains') describes general weather patterns, not an immediate prediction from dark clouds and thunder.",
+            "D) used to rain": "That's wrong because 'used to rain' describes past weather habits, not a storm that is about to happen.",
+        },
+    },
+    {
+        "id": 6,
+        "prompt": "In general, an only child ________ spend more time alone than someone with several siblings.",
+        "options": [
+            "A) is tending to",
+            "B) tends to",
+            "C) is going to tend to",
+            "D) used to tend to",
+        ],
+        "correct": "B) tends to",
+        "right_feedback": "Spot on. 'In general' signals a general truth or typical pattern, so the present simple ('tends to') fits naturally.",
+        "wrong_reasons": {
+            "A) is tending to": "That's wrong because 'In general' introduces a timeless generalization, which takes the present simple ('tends to') rather than the continuous form.",
+            "C) is going to tend to": "That's wrong because 'is going to' predicts a specific future event, not a general truth about only children.",
+            "D) used to tend to": "That's wrong because 'used to' implies this was only true in the past and is no longer true today.",
+        },
+    },
+    {
+        "id": 7,
+        "prompt": '"I think eating out every night is a waste of money." "I ________ with that—cooking at home is much cheaper."',
+        "options": [
+            "A) 'm agreeing",
+            "B) used to agree",
+            "C) agree",
+            "D) 'll agree",
+        ],
+        "correct": "C) agree",
+        "right_feedback": "Right choice. 'Agree' is a state verb expressing an opinion held right now, so it stays in the present simple ('agree') rather than taking '-ing'.",
+        "wrong_reasons": {
+            "A) 'm agreeing": "That's wrong because 'agree' is a stative (state) verb—in standard English we say 'I agree', not 'I'm agreeing'.",
+            "B) used to agree": "That's wrong because 'used to agree' means you agreed in the past but don't anymore, which contradicts 'cooking at home is much cheaper'.",
+            "D) 'll agree": "That's wrong because you are stating your current agreement right now, not promising to agree at some point in the future.",
+        },
+    },
+    {
+        "id": 8,
+        "prompt": "Nowadays, more young people in our city ________ food supplements to boost their daily nutrition.",
+        "options": [
+            "A) take",
+            "B) are taking",
+            "C) used to take",
+            "D) will take",
+        ],
+        "correct": "B) are taking",
+        "right_feedback": "Great job. 'Nowadays' paired with 'more young people' describes a changing trend happening around the present period, which uses the present continuous ('are taking').",
+        "wrong_reasons": {
+            "A) take": "That's wrong because 'Nowadays, more young people...' highlights a growing current trend around now, where the present continuous ('are taking') is preferred over a static fact.",
+            "C) used to take": "That's wrong because 'used to take' describes a past habit that stopped, whereas 'Nowadays' refers to the present time.",
+            "D) will take": "That's wrong because 'Nowadays' describes what is happening in society today, not a future prediction.",
+        },
+    },
+    {
+        "id": 9,
+        "prompt": '"I forgot to ask your brother if he wants souvlaki tonight." "No problem, I ________ him a quick message now."',
+        "options": [
+            "A) am sending",
+            "B) send",
+            "C) 'm going to send",
+            "D) 'll send",
+        ],
+        "correct": "D) 'll send",
+        "right_feedback": "Correct. The speaker decides to send the message on the spot in response to what they just heard, so 'will' ('ll send') is used.",
+        "wrong_reasons": {
+            "A) am sending": "That's wrong because 'am sending' implies a pre-arranged plan, whereas the speaker only just learned that nobody asked the brother yet.",
+            "B) send": "That's wrong because the present simple ('send') is for repeated routines, not a single spontaneous action decided right now.",
+            "C) 'm going to send": "That's wrong because 'going to' is used when you already intended to do something before speaking, while this decision is made in the moment.",
+        },
+    },
+    {
+        "id": 10,
+        "prompt": '"I don\'t think cheap food is always bad food." "I ________ it depends on the ingredients and how it\'s cooked."',
+        "options": [
+            "A) 'm thinking",
+            "B) think",
+            "C) used to think",
+            "D) 'm going to think",
+        ],
+        "correct": "B) think",
+        "right_feedback": "Well done. When 'think' means holding an opinion or belief, it acts as a state verb and takes the present simple ('I think').",
+        "wrong_reasons": {
+            "A) 'm thinking": "That's wrong because 'I'm thinking' is only used for the active mental process of considering something, whereas giving an opinion requires the state verb form 'I think'.",
+            "C) used to think": "That's wrong because 'used to think' means you no longer hold that opinion, which doesn't fit a direct response sharing your current view.",
+            "D) 'm going to think": "That's wrong because you are expressing your opinion immediately in conversation, not planning to form an opinion later.",
+        },
+    },
 ]
 
-
-def sanitize_filename_part(text: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", (text or "").strip())
-    cleaned = cleaned.strip("_")
-    return cleaned or "Student"
-
-
-def ext_from_mime(mime: str) -> str:
-    m = (mime or "").lower()
-    if "mp4" in m or "m4a" in m or "aac" in m:
-        return ".m4a"
-    if "ogg" in m:
-        return ".ogg"
-    if "wav" in m:
-        return ".wav"
-    if "mpeg" in m or "mp3" in m:
-        return ".mp3"
-    return ".webm"
-
-
-def parse_set_from_filename(fname: str) -> int | None:
-    match = re.search(r"_Set_(\d+)_", fname)
-    return int(match.group(1)) if match else None
-
-
-def iter_all_audio_files():
-    items = []
-    for root, _, files in os.walk(SAVE_DIR):
-        for fname in sorted(files):
-            full_path = os.path.join(root, fname)
-            if os.path.abspath(full_path) == os.path.abspath(BUNDLE_PATH):
-                continue
-            rel_path = os.path.relpath(full_path, SAVE_DIR)
-            parts = rel_path.split(os.sep)
-            student_folder = parts[0] if len(parts) > 1 else fname.split("_Set_")[0]
-            set_num = parse_set_from_filename(fname)
-            items.append((set_num, student_folder, fname, full_path))
-    return items
-
-
-def rebuild_combined_zip():
-    all_items = iter_all_audio_files()
-    if not all_items:
-        if os.path.exists(BUNDLE_PATH):
-            os.remove(BUNDLE_PATH)
-        return
-    with zipfile.ZipFile(BUNDLE_PATH, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for _, student_folder, fname, full_path in all_items:
-            zf.write(full_path, arcname=os.path.join(student_folder, fname))
-
-
-def delete_recording_file(fpath: str):
-    if os.path.exists(fpath):
-        os.remove(fpath)
-    parent_dir = os.path.dirname(fpath)
-    if (
-        os.path.isdir(parent_dir)
-        and os.path.abspath(parent_dir) != os.path.abspath(SAVE_DIR)
-        and not os.listdir(parent_dir)
-    ):
-        os.rmdir(parent_dir)
-    rebuild_combined_zip()
-
-
-def clear_all_recordings():
-    for _, _, _, fpath in iter_all_audio_files():
-        if os.path.exists(fpath):
-            os.remove(fpath)
-    for root, dirs, _ in os.walk(SAVE_DIR, topdown=False):
-        for dname in dirs:
-            dpath = os.path.join(root, dname)
-            if not os.listdir(dpath):
-                os.rmdir(dpath)
-    if os.path.exists(BUNDLE_PATH):
-        os.remove(BUNDLE_PATH)
-
-
-def listen_speaker(lines: list[str], key_id: str):
-    safe_id = re.sub(r"[^A-Za-z0-9_]", "_", key_id)
-    payload = json.dumps(lines)
-    components.html(
-        f"""
-        <div style="display:flex;align-items:center;gap:10px;font-family:sans-serif;">
-            <button type="button" onclick="speak_{safe_id}()"
-                style="background:#2563EB;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;">
-                🔊 Listen
-            </button>
-            <span id="spk_status_{safe_id}" style="color:#E2E8F0;font-size:13px;"></span>
-        </div>
-        <script>
-        function speak_{safe_id}() {{
-            const items = {payload};
-            const el = document.getElementById("spk_status_{safe_id}");
-            if (!("speechSynthesis" in window)) {{
-                el.textContent = items.join(" ");
-                return;
-            }}
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.resume();
-            const voices = window.speechSynthesis.getVoices();
-            const enVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("en")) || null;
-            el.textContent = "Speaking...";
-            items.forEach((line, i) => {{
-                const u = new SpeechSynthesisUtterance(line);
-                u.lang = "en-US";
-                u.rate = 0.95;
-                if (enVoice) u.voice = enVoice;
-                if (i === items.length - 1) {{
-                    u.onend = () => el.textContent = "";
-                    u.onerror = () => el.textContent = "";
-                }}
-                window.speechSynthesis.speak(u);
-            }});
-        }}
-        </script>
-        """,
-        height=52,
-    )
-
-
-def mic_recorder_widget(set_no: int, key_id: str):
-    safe_id = re.sub(r"[^A-Za-z0-9_]", "_", key_id)
-    components.html(
-        f"""
-        <div style="font-family:sans-serif;background:#111827;border:1px solid #334155;border-radius:10px;padding:12px;">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <button type="button" id="mbtn_{safe_id}" onclick="recToggle_{safe_id}()"
-                    style="background:#DC2626;color:#fff;border:none;padding:9px 16px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;">
-                    🎙️ Mic
-                </button>
-                <span id="mstat_{safe_id}" style="color:#F8FAFC;font-size:13px;">Ready</span>
-                <span id="mtimer_{safe_id}" style="color:#FBBF24;font-size:13px;font-weight:700;">00:00</span>
-            </div>
-            <audio id="mplay_{safe_id}" controls style="width:100%;margin-top:10px;display:none;"></audio>
-        </div>
-        <script>
-        let rec_{safe_id} = null;
-        let stream_{safe_id} = null;
-        let chunks_{safe_id} = [];
-        let iv_{safe_id} = null;
-        let sec_{safe_id} = 0;
-
-        function fmt_{safe_id}(s) {{
-            return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
-        }}
-
-        function findAudioPayloadInput_{safe_id}() {{
-            try {{
-                const doc = window.parent ? window.parent.document : document;
-                const inputs = doc.querySelectorAll('input[aria-label="AUDIO_PAYLOAD_BRIDGE"]');
-                return inputs.length > 0 ? inputs[0] : null;
-            }} catch (e) {{
-                return null;
-            }}
-        }}
-
-        function setReactInputValue_{safe_id}(el, nextVal) {{
-            if (!el) return false;
-            try {{
-                const prevVal = el.value;
-                const proto = window.parent && window.parent.HTMLInputElement
-                    ? window.parent.HTMLInputElement.prototype
-                    : HTMLInputElement.prototype;
-                const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value").set;
-                nativeSetter.call(el, nextVal);
-                if (el._valueTracker) {{
-                    el._valueTracker.setValue(prevVal);
-                }}
-                el.focus();
-                el.dispatchEvent(new Event("input", {{ bubbles: true }}));
-                el.dispatchEvent(new Event("change", {{ bubbles: true }}));
-                el.blur();
-                return true;
-            }} catch (e) {{
-                return false;
-            }}
-        }}
-
-        function writeAudioBridge_{safe_id}(b64, mime) {{
-            const target = findAudioPayloadInput_{safe_id}();
-            if (!target) return false;
-            const val = b64 ? JSON.stringify({{ set_no: {set_no}, b64: b64, mime: mime }}) : "";
-            return setReactInputValue_{safe_id}(target, val);
-        }}
-
-        function pickMimeType_{safe_id}() {{
-            if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
-            const candidates = [
-                "audio/webm;codecs=opus",
-                "audio/webm",
-                "audio/mp4",
-                "audio/ogg;codecs=opus",
-                "audio/ogg",
-            ];
-            for (const t of candidates) {{
-                if (MediaRecorder.isTypeSupported(t)) return t;
-            }}
-            return "";
-        }}
-
-        async function recToggle_{safe_id}() {{
-            const btn = document.getElementById("mbtn_{safe_id}");
-            const stat = document.getElementById("mstat_{safe_id}");
-            const timer = document.getElementById("mtimer_{safe_id}");
-            const player = document.getElementById("mplay_{safe_id}");
-            if (rec_{safe_id} && rec_{safe_id}.state === "recording") {{
-                try {{ rec_{safe_id}.requestData(); }} catch (e) {{}}
-                rec_{safe_id}.stop();
-                clearInterval(iv_{safe_id});
-                btn.textContent = "🎙️ Mic";
-                btn.style.background = "#DC2626";
-                stat.textContent = "Preparing audio...";
-                return;
-            }}
-            try {{
-                stream_{safe_id} = await navigator.mediaDevices.getUserMedia({{
-                    audio: {{ echoCancellation: true, noiseSuppression: true }}
-                }});
-                chunks_{safe_id} = [];
-                writeAudioBridge_{safe_id}("", "");
-                const chosenMime = pickMimeType_{safe_id}();
-                rec_{safe_id} = chosenMime
-                    ? new MediaRecorder(stream_{safe_id}, {{ mimeType: chosenMime }})
-                    : new MediaRecorder(stream_{safe_id});
-                rec_{safe_id}.ondataavailable = e => {{
-                    if (e.data && e.data.size > 0) chunks_{safe_id}.push(e.data);
-                }};
-                rec_{safe_id}.onstop = () => {{
-                    const mime = rec_{safe_id}.mimeType || chosenMime || "audio/webm";
-                    const totalBytes = chunks_{safe_id}.reduce((acc, c) => acc + (c.size || 0), 0);
-                    stream_{safe_id}.getTracks().forEach(t => t.stop());
-                    if (!totalBytes) {{
-                        stat.textContent = "No sound frames captured — check mic & try again";
-                        return;
-                    }}
-                    const blob = new Blob(chunks_{safe_id}, {{ type: mime }});
-                    player.src = URL.createObjectURL(blob);
-                    player.style.display = "block";
-                    const reader = new FileReader();
-                    reader.onloadend = () => {{
-                        const b64 = (reader.result || "").split(",")[1] || "";
-                        if (!b64) {{
-                            stat.textContent = "Could not encode audio";
-                            return;
-                        }}
-                        const ok = writeAudioBridge_{safe_id}(b64, mime);
-                        stat.textContent = ok
-                            ? "Audio ready (" + Math.round(totalBytes / 1024) + " KB) — tap Save Recording"
-                            : "Bridge blocked by browser frame";
-                    }};
-                    reader.readAsDataURL(blob);
-                }};
-                rec_{safe_id}.start(250);
-                sec_{safe_id} = 0;
-                timer.textContent = "00:00";
-                clearInterval(iv_{safe_id});
-                iv_{safe_id} = setInterval(() => {{
-                    sec_{safe_id} += 1;
-                    timer.textContent = fmt_{safe_id}(sec_{safe_id});
-                }}, 1000);
-                btn.textContent = "⏹ Stop";
-                btn.style.background = "#059669";
-                stat.textContent = "Recording...";
-            }} catch (e) {{
-                stat.textContent = "Mic error: allow microphone permission";
-            }}
-        }}
-        </script>
-        """,
-        height=120,
-    )
-
-
-if "sp_set_idx" not in st.session_state:
-    st.session_state.sp_set_idx = 0
-if "last_saved_msg" not in st.session_state:
-    st.session_state.last_saved_msg = ""
-if "last_error_msg" not in st.session_state:
-    st.session_state.last_error_msg = ""
-
-st.title("🎙️ Speaking Practice Recorder")
-student_name = st.text_input("Your Name:", placeholder="Write your name here...")
-
-set_idx = st.session_state.sp_set_idx
-set_no, qs = SPEAKING_SETS[set_idx]
-
-st.progress((set_idx + 1) / len(SPEAKING_SETS), text=f"Set {set_no} of {len(SPEAKING_SETS)}")
-st.subheader(f"Set {set_no}")
-st.caption("Answer each question in one sentence, tap Listen or Mic, and click Save Recording.")
-
-for idx, q in enumerate(qs, start=1):
-    st.markdown(f"**{idx}. {html.escape(q)}**")
-
-listen_speaker(qs, key_id=f"spk_{set_no}")
-mic_recorder_widget(set_no=set_no, key_id=f"mic_{set_no}")
-
-audio_payload_raw = st.text_input(
-    "AUDIO_PAYLOAD_BRIDGE",
-    key=f"audio_bridge_{set_no}",
-    label_visibility="collapsed",
+st.markdown(
+    """
+    <style>
+    .block-container {
+        max-width: 780px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+    }
+    .hero-card {
+        background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+        color: #F8FAFC;
+        padding: 1.5rem 1.75rem;
+        border-radius: 14px;
+        border: 1px solid #334155;
+        margin-bottom: 1.25rem;
+    }
+    .hero-title {
+        font-size: 1.65rem;
+        font-weight: 800;
+        margin: 0 0 0.35rem 0;
+        letter-spacing: -0.02em;
+    }
+    .hero-sub {
+        color: #CBD5E1;
+        font-size: 0.98rem;
+        margin: 0;
+    }
+    .q-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        padding: 1.15rem 1.35rem 0.65rem 1.35rem;
+        margin-bottom: 1rem;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .q-badge {
+        display: inline-block;
+        background: #EFF6FF;
+        color: #1D4ED8;
+        font-weight: 700;
+        font-size: 0.8rem;
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+        margin-bottom: 0.45rem;
+    }
+    .q-text {
+        font-size: 1.08rem;
+        font-weight: 600;
+        color: #0F172A;
+        line-height: 1.5;
+        margin-bottom: 0.5rem;
+    }
+    .fb-right {
+        background: #F0FDF4;
+        border-left: 4px solid #16A34A;
+        color: #14532D;
+        padding: 0.8rem 1rem;
+        border-radius: 8px;
+        margin-top: 0.4rem;
+        margin-bottom: 0.6rem;
+        font-size: 0.95rem;
+        line-height: 1.48;
+    }
+    .fb-wrong {
+        background: #FEF2F2;
+        border-left: 4px solid #DC2626;
+        color: #7F1D1D;
+        padding: 0.8rem 1rem;
+        border-radius: 8px;
+        margin-top: 0.4rem;
+        margin-bottom: 0.6rem;
+        font-size: 0.95rem;
+        line-height: 1.48;
+    }
+    .score-banner {
+        background: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 100%);
+        color: #FFFFFF;
+        padding: 1.35rem 1.6rem;
+        border-radius: 12px;
+        margin-top: 1rem;
+        margin-bottom: 1rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
-if st.button("💾 Save Recording", type="primary", key=f"save_btn_{set_no}"):
-    st.session_state.last_error_msg = ""
-    payload_data = None
-    if audio_payload_raw:
-        try:
-            payload_data = json.loads(audio_payload_raw)
-        except Exception:
-            payload_data = None
+if "submitted" not in st.session_state:
+    st.session_state.submitted = False
+if "reset_counter" not in st.session_state:
+    st.session_state.reset_counter = 0
 
-    if not payload_data or not payload_data.get("b64"):
-        st.session_state.last_error_msg = (
-            "No recording captured yet. Tap 🎙️ Mic, speak, tap ⏹ Stop, wait for 'Audio ready', and then click 💾 Save Recording."
-        )
-    else:
-        clean_student = sanitize_filename_part(student_name)
-        target_set = int(payload_data.get("set_no") or set_no)
-        ext = ext_from_mime(payload_data.get("mime") or "audio/webm")
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-        student_dir = os.path.join(SAVE_DIR, clean_student)
-        os.makedirs(student_dir, exist_ok=True)
-        out_name = f"{clean_student}_Set_{target_set:02d}_{stamp}{ext}"
-        out_path = os.path.join(student_dir, out_name)
+def reset_quiz() -> None:
+    st.session_state.submitted = False
+    st.session_state.reset_counter += 1
 
-        try:
-            raw_bytes = base64.b64decode(payload_data["b64"])
-            if len(raw_bytes) < 64:
-                st.session_state.last_error_msg = "Recorded audio was too small or empty — please record again."
-            else:
-                with open(out_path, "wb") as f:
-                    f.write(raw_bytes)
-                rebuild_combined_zip()
-                st.session_state.last_saved_msg = (
-                    f"Saved `{clean_student}`'s voice clip for **Set {target_set}** (`{out_name}`, {len(raw_bytes)} bytes)."
-                )
-                st.rerun()
-        except Exception as e:
-            st.session_state.last_error_msg = f"Could not save audio: {e}"
 
-if st.session_state.last_error_msg:
-    st.warning(st.session_state.last_error_msg)
+st.markdown(
+    """
+    <div class="hero-card">
+        <div class="hero-title">📘 Multiple-Choice Grammar Drill</div>
+        <p class="hero-sub">Complete all 10 questions below, then click <b>Check All Answers</b> to see your score and detailed feedback for every item.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-if st.session_state.last_saved_msg:
-    st.success(st.session_state.last_saved_msg)
+top_col1, top_col2 = st.columns([3, 1])
+with top_col1:
+    student_name = st.text_input(
+        "Student Name (optional)",
+        placeholder="Enter your name...",
+        key=f"student_name_{st.session_state.reset_counter}",
+    )
+with top_col2:
+    st.write("")
+    st.write("")
+    st.button("Reset Quiz", on_click=reset_quiz, use_container_width=True)
 
-col_prev, col_next = st.columns(2)
-with col_prev:
-    if st.button("⬅️ Previous Set", disabled=(set_idx == 0)):
-        st.session_state.sp_set_idx = max(0, set_idx - 1)
-        st.session_state.last_saved_msg = ""
-        st.session_state.last_error_msg = ""
-        st.rerun()
-with col_next:
-    if st.button("Next Set ➡️", disabled=(set_idx == len(SPEAKING_SETS) - 1)):
-        st.session_state.sp_set_idx = min(len(SPEAKING_SETS) - 1, set_idx + 1)
-        st.session_state.last_saved_msg = ""
-        st.session_state.last_error_msg = ""
-        st.rerun()
+answered_count = 0
+user_answers = {}
 
-all_recordings = iter_all_audio_files()
-current_set_recordings = [item for item in all_recordings if item[0] == set_no]
+for q in QUESTIONS:
+    qid = q["id"]
+    widget_key = f"q_{qid}_{st.session_state.reset_counter}"
 
-st.divider()
-st.markdown(f"### Set {set_no} — All Student Recordings ({len(current_set_recordings)})")
-if current_set_recordings:
-    for order_num, (_, s_name, fname, fpath) in enumerate(current_set_recordings, start=1):
-        hdr_col, del_col = st.columns([5, 1])
-        with hdr_col:
-            st.markdown(f"**{order_num}. {html.escape(s_name)}** — `{html.escape(fname)}`")
-        with del_col:
-            if st.button("🗑️ Delete", key=f"del_{set_no}_{fname}"):
-                delete_recording_file(fpath)
-                st.session_state.last_saved_msg = f"Deleted `{fname}`."
-                st.rerun()
-        st.audio(fpath)
-else:
-    st.caption(f"No voice clips saved for Set {set_no} yet. Record and click Save Recording to add the first one.")
+    st.markdown(
+        f"""
+        <div class="q-card">
+            <span class="q-badge">Question {qid} of {len(QUESTIONS)}</span>
+            <div class="q-text">{qid}. {q['prompt']}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-if all_recordings:
-    st.divider()
-    if os.path.exists(BUNDLE_PATH):
-        with open(BUNDLE_PATH, "rb") as zf_in:
-            st.download_button(
-                label="📦 Download All Recordings Across All Sets (ZIP)",
-                data=zf_in.read(),
-                file_name="all_speaking_recordings.zip",
-                mime="application/zip",
+    choice = st.radio(
+        label=f"Select an option for Question {qid}",
+        options=q["options"],
+        index=None,
+        key=widget_key,
+        label_visibility="collapsed",
+        disabled=st.session_state.submitted,
+    )
+    user_answers[qid] = choice
+    if choice is not None:
+        answered_count += 1
+
+    if st.session_state.submitted:
+        if choice == q["correct"]:
+            st.markdown(
+                f'<div class="fb-right"><b>Correct ({q["correct"]}):</b> {q["right_feedback"]}</div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            why_wrong = q["wrong_reasons"].get(
+                choice,
+                "That choice does not fit the time expression or grammar structure in the sentence.",
+            )
+            st.markdown(
+                f'<div class="fb-wrong"><b>Wrong — you chose {choice}.</b> {why_wrong}<br>'
+                f'<b>Correct answer:</b> {q["correct"]}</div>',
+                unsafe_allow_html=True,
             )
 
-    with st.expander("🧹 Remove Test / Old Recordings"):
-        confirm_clear = st.checkbox("Yes, delete all saved recordings across all sets", key="confirm_clear_all")
-        if st.button("Delete All Recordings", disabled=not confirm_clear, key="clear_all_btn"):
-            clear_all_recordings()
-            st.session_state.last_saved_msg = "Cleared all saved recordings."
+st.divider()
+
+progress_val = answered_count / len(QUESTIONS)
+st.progress(progress_val, text=f"Answered {answered_count} of {len(QUESTIONS)} questions")
+
+if not st.session_state.submitted:
+    if st.button("Check All Answers", type="primary", use_container_width=True):
+        if answered_count < len(QUESTIONS):
+            missing = [str(q["id"]) for q in QUESTIONS if user_answers[q["id"]] is None]
+            st.warning(f"Please answer all 10 questions before submitting. Unanswered: Question {', '.join(missing)}.")
+        else:
+            st.session_state.submitted = True
             st.rerun()
+else:
+    score = sum(1 for q in QUESTIONS if user_answers[q["id"]] == q["correct"])
+    pct = int(round((score / len(QUESTIONS)) * 100))
+    display_name = student_name.strip() if student_name.strip() else "Student"
+
+    if score == 10:
+        remark = "Perfect score—you nailed every tense and state verb rule."
+    elif score >= 8:
+        remark = "Strong result—review the items marked in red above to lock in the remaining rules."
+    elif score >= 5:
+        remark = "Good effort—read through the explanations for each missed question and try again."
+    else:
+        remark = "Take a close look at the time markers and state-verb rules in the feedback above, then click Try Again."
+
+    st.markdown(
+        f"""
+        <div class="score-banner">
+            <div style="font-size:1.35rem;font-weight:800;margin-bottom:0.3rem;">
+                {display_name}'s Result: {score} / {len(QUESTIONS)} ({pct}%)
+            </div>
+            <div style="font-size:0.98rem;color:#DBEAFE;">{remark}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.button("Try Again", type="primary", on_click=reset_quiz, use_container_width=True)
